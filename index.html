@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Listening Log — ListenBrainz 스크로블 기록</title>
-  <meta name="description" content="API 키나 로그인 없이 ListenBrainz(Last.fm 자동 동기화 지원)에서 스크로블한 최근 곡, 현재 재생 중인 곡, 기간별 Top 아티스트·트랙·앨범을 한눈에 확인하는 개인 청취 기록 페이지입니다." />
+  <meta name="description" content="최근 재생 곡과 기간별 Top 아티스트·트랙·앨범을 한눈에 확인하는 개인 청취 기록 페이지입니다." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -994,7 +994,7 @@
   <div class="container">
     <!-- Demo Mode Banner -->
     <div id="demoBanner" class="demo-banner" style="display: none;">
-      <span><strong>미리보기 모드</strong> — 샘플 데이터를 표시 중입니다. ListenBrainz 아이디만 입력하면 API 키·로그인 없이 바로 연결됩니다.</span>
+      <span><strong>미리보기 모드</strong> — 샘플 데이터를 표시 중입니다.</span>
       <button class="btn btn-primary" type="button" onclick="openSettings()">아이디 연결하기</button>
     </div>
 
@@ -1109,7 +1109,7 @@
     <!-- Footer -->
     <footer class="footer">
       <span id="lastUpdated">마지막 업데이트: —</span>
-      <span>Powered by <a href="https://listenbrainz.org/" target="_blank" rel="noopener noreferrer">ListenBrainz Public API</a> · API 키·로그인 불필요</span>
+      <span>Powered by <a href="https://listenbrainz.org/" target="_blank" rel="noopener noreferrer">ListenBrainz</a></span>
     </footer>
   </div>
 
@@ -1117,15 +1117,11 @@
   <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal">
       <h2 id="modalTitle">ListenBrainz 연결 설정</h2>
-      <p>
-        코드 상단의 <code>CONFIG.USERNAME</code>에 직접 입력해 배포하거나, 여기서 브라우저에 저장해 바로 테스트할 수 있습니다.
-        <a href="https://listenbrainz.org/settings/music-services/details/" target="_blank" rel="noopener noreferrer">ListenBrainz 설정</a>에서 Last.fm 기록을 무료로 자동 동기화할 수 있습니다.
-      </p>
+      <p>표시할 ListenBrainz 아이디를 입력하세요.</p>
       <form id="settingsForm">
         <div class="field">
           <label for="inputUsername">ListenBrainz 아이디 (Username)</label>
-          <input id="inputUsername" type="text" placeholder="예: iliekcomputers" autocomplete="off" />
-          <div class="field-hint">API 키 없이 아이디만으로 공개 청취 기록을 불러옵니다.</div>
+          <input id="inputUsername" type="text" placeholder="예: windoo95" autocomplete="off" />
         </div>
         <div class="field">
           <label for="inputInterval">자동 새로고침 주기</label>
@@ -1738,7 +1734,7 @@
       handleEl.textContent = `@${handle}`;
       handleEl.href = profileUrl;
       document.getElementById('profileExternal').href = profileUrl;
-      document.getElementById('profileMeta').innerHTML = `<span>ListenBrainz 공개 기록 · API 키·로그인 불필요</span>`;
+      document.getElementById('profileMeta').innerHTML = '';
 
       document.getElementById('statScrobbles').textContent = formatNumber(state.totalListenCount);
       document.getElementById('statArtists').textContent = state.totalArtistCount != null ? formatNumber(state.totalArtistCount) : '—';
