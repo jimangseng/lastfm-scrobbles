@@ -1155,6 +1155,7 @@
      * ===================================================================== */
     const CONFIG = {
       USERNAME: 'windoo95',  // ListenBrainz 아이디
+      AVATAR_URL: '',        // 선택: 프로필 이미지 URL (ListenBrainz는 자체 프로필 사진 API가 없음)
       AUTO_REFRESH_SEC: 30,  // 자동 새로고침 주기(초)
       RECENT_LIMIT: 50,      // 최근 스크로블 조회 개수 (최대 100)
       TOP_LIMIT: 10,         // Top 아티스트/트랙/앨범 조회 개수
@@ -1184,6 +1185,8 @@
       totalTrackCount: null,
       oldestTs: null,
       hasMoreRecent: false,
+      statsSourceListens: null,
+      statsFallbackNotice: {},
       topArtists: {},
       topTracks: {},
       topAlbums: {},
@@ -1503,6 +1506,110 @@
       }
     }
 
+    async function ensureStatsSourceListens() {
+      if (state.statsSourceListens) return state.statsSourceListens;
+      const encUser = encodeURIComponent(state.username);
+      const maxPages = 5; // 최대 500곡
+      const collected = [];
+      let maxTs = null;
+
+      for (let i = 0; i < maxPages; i++) {
+        const qs = maxTs ? `?count=100&max_ts=${maxTs}` : '?count=100';
+        const res = await lbFetch(`/user/${encUser}/listens${qs}`);
+        const raw = res?.payload?.listens || [];
+        if (!raw.length) break;
+        const mapped = raw.map((item) => mapListen(item, false));
+        collected.push(...mapped);
+        const lastTs = mapped[mapped.length - 1]?.ts;
+        if (!lastTs || lastTs === maxTs || raw.length < 100) break;
+        maxTs = lastTs;
+      }
+
+      state.statsSourceListens = collected;
+
+      // 공식 전체 개수가 비어 있을 때만 집계값으로 채움
+      if (collected.length) {
+        if (state.totalArtistCount === null) {
+          state.totalArtistCount = new Set(collected.map((t) => t.artist).filter(Boolean)).size;
+        }
+        if (state.totalAlbumCount === null) {
+          state.totalAlbumCount = new Set(collected.map((t) => `${t.artist}|||${t.album}`).filter((k) => !k.endsWith('|||'))).size;
+        }
+        if (state.totalTrackCount === null) {
+          state.totalTrackCount = new Set(collected.map((t) => `${t.artist}|||${t.name}`)).size;
+        }
+        renderProfile();
+      }
+      return collected;
+    }
+
+    function periodCutoffTs(period) {
+      const now = Math.floor(Date.now() / 1000);
+      const day = 86400;
+      const map = {
+        week: now - day * 7,
+        month: now - day * 30,
+        quarter: now - day * 90,
+        half_yearly: now - day * 182,
+        year: now - day * 365,
+        all_time: 0,
+      };
+      return map[period] ?? 0;
+    }
+
+    function computeLocalTopStats(listens, tab, period) {
+      const cutoff = periodCutoffTs(period);
+      const filtered = listens.filter((t) => !cutoff || (t.ts && t.ts >= cutoff));
+      const counts = new Map();
+
+      for (const t of filtered) {
+        let key = '';
+        let entry = null;
+        if (tab === 'artists') {
+          if (!t.artist) continue;
+          key = t.artist.toLowerCase();
+          entry = counts.get(key) || {
+            name: t.artist,
+            playcount: 0,
+            url: `https://listenbrainz.org/user/${encodeURIComponent(state.username)}/`,
+          };
+        } else if (tab === 'tracks') {
+          key = `${t.artist}|||${t.name}`.toLowerCase();
+          entry = counts.get(key) || {
+            name: t.name,
+            artist: t.artist,
+            playcount: 0,
+            image: t.image,
+            url: t.url,
+          };
+          if (!entry.image && t.image) entry.image = t.image;
+        } else if (tab === 'albums') {
+          if (!t.album) continue;
+          key = `${t.artist}|||${t.album}`.toLowerCase();
+          entry = counts.get(key) || {
+            name: t.album,
+            artist: t.artist,
+            playcount: 0,
+            image: t.image,
+            url: t.url,
+          };
+          if (!entry.image && t.image) entry.image = t.image;
+        }
+        if (entry) {
+          entry.playcount += 1;
+          counts.set(key, entry);
+        }
+      }
+
+      return {
+        items: Array.from(counts.values())
+          .sort((a, b) => b.playcount - a.playcount)
+          .slice(0, CONFIG.TOP_LIMIT),
+        sampleSize: filtered.length,
+        totalLoaded: listens.length,
+      };
+    }
+
     async function loadTopData(tab, period, force = false) {
       if (state.isDemo) return;
       if (tab === 'artists' && !force && state.topArtists[period] !== undefined) return;
@@ -1511,61 +1618,90 @@
 
       renderSkeleton();
       const encUser = encodeURIComponent(state.username);
+      const noticeKey = `${tab}:${period}`;
+      state.statsFallbackNotice[noticeKey] = '';
 
       try {
         if (tab === 'artists') {
           const res = await lbFetch(`/stats/user/${encUser}/artists?range=${period}&count=${CONFIG.TOP_LIMIT}`, { allow204: true });
           const raw = res?.payload?.artists || [];
-          state.topArtists[period] = raw.map((a) => ({
-            name: a.artist_name || '(아티스트 미상)',
-            playcount: Number(a.listen_count || 0),
-            url: a.artist_mbid
-              ? `https://musicbrainz.org/artist/${encodeURIComponent(a.artist_mbid)}`
-              : `https://listenbrainz.org/user/${encUser}/stats/`,
-          }));
-          if (period === 'all_time' && res?.payload?.total_artist_count != null) {
-            state.totalArtistCount = res.payload.total_artist_count;
-            renderProfile();
+          if (raw.length) {
+            state.topArtists[period] = raw.map((a) => ({
+              name: a.artist_name || '(아티스트 미상)',
+              playcount: Number(a.listen_count || 0),
+              url: a.artist_mbid
+                ? `https://musicbrainz.org/artist/${encodeURIComponent(a.artist_mbid)}`
+                : `https://listenbrainz.org/user/${encUser}/stats/`,
+            }));
+            if (period === 'all_time' && res?.payload?.total_artist_count != null) {
+              state.totalArtistCount = res.payload.total_artist_count;
+              renderProfile();
+            }
+          } else {
+            const listens = await ensureStatsSourceListens();
+            const local = computeLocalTopStats(listens, 'artists', period);
+            state.topArtists[period] = local.items;
+            if (local.items.length) {
+              state.statsFallbackNotice[noticeKey] = `ListenBrainz 공식 통계 집계 전이라 최근 청취 기록 ${formatNumber(local.sampleSize)}곡 기준으로 계산했습니다.`;
+            }
           }
         } else if (tab === 'tracks') {
           const res = await lbFetch(`/stats/user/${encUser}/recordings?range=${period}&count=${CONFIG.TOP_LIMIT}`, { allow204: true });
           const raw = res?.payload?.recordings || [];
-          state.topTracks[period] = raw.map((t) => ({
-            name: t.track_name || '(제목 없음)',
-            artist: t.artist_name || '',
-            playcount: Number(t.listen_count || 0),
-            image: getCoverUrl({
-              caaReleaseMbid: t.caa_release_mbid || t.release_mbid,
-              caaId: t.caa_id,
-              releaseMbid: t.release_mbid,
-            }),
-            url: t.recording_mbid
-              ? `https://musicbrainz.org/recording/${encodeURIComponent(t.recording_mbid)}`
-              : `https://listenbrainz.org/user/${encUser}/stats/`,
-          }));
-          if (period === 'all_time' && res?.payload?.total_recording_count != null) {
-            state.totalTrackCount = res.payload.total_recording_count;
-            renderProfile();
+          if (raw.length) {
+            state.topTracks[period] = raw.map((t) => ({
+              name: t.track_name || '(제목 없음)',
+              artist: t.artist_name || '',
+              playcount: Number(t.listen_count || 0),
+              image: getCoverUrl({
+                caaReleaseMbid: t.caa_release_mbid || t.release_mbid,
+                caaId: t.caa_id,
+                releaseMbid: t.release_mbid,
+              }),
+              url: t.recording_mbid
+                ? `https://musicbrainz.org/recording/${encodeURIComponent(t.recording_mbid)}`
+                : `https://listenbrainz.org/user/${encUser}/stats/`,
+            }));
+            if (period === 'all_time' && res?.payload?.total_recording_count != null) {
+              state.totalTrackCount = res.payload.total_recording_count;
+              renderProfile();
+            }
+          } else {
+            const listens = await ensureStatsSourceListens();
+            const local = computeLocalTopStats(listens, 'tracks', period);
+            state.topTracks[period] = local.items;
+            if (local.items.length) {
+              state.statsFallbackNotice[noticeKey] = `ListenBrainz 공식 통계 집계 전이라 최근 청취 기록 ${formatNumber(local.sampleSize)}곡 기준으로 계산했습니다.`;
+            }
           }
         } else if (tab === 'albums') {
           const res = await lbFetch(`/stats/user/${encUser}/releases?range=${period}&count=${CONFIG.TOP_LIMIT}`, { allow204: true });
           const raw = res?.payload?.releases || [];
-          state.topAlbums[period] = raw.map((al) => ({
-            name: al.release_name || '(앨범 미상)',
-            artist: al.artist_name || '',
-            playcount: Number(al.listen_count || 0),
-            image: getCoverUrl({
-              caaReleaseMbid: al.caa_release_mbid || al.release_mbid,
-              caaId: al.caa_id,
-              releaseMbid: al.release_mbid,
-            }),
-            url: al.release_mbid
-              ? `https://musicbrainz.org/release/${encodeURIComponent(al.release_mbid)}`
-              : `https://listenbrainz.org/user/${encUser}/stats/`,
-          }));
-          if (period === 'all_time' && res?.payload?.total_release_count != null) {
-            state.totalAlbumCount = res.payload.total_release_count;
-            renderProfile();
+          if (raw.length) {
+            state.topAlbums[period] = raw.map((al) => ({
+              name: al.release_name || '(앨범 미상)',
+              artist: al.artist_name || '',
+              playcount: Number(al.listen_count || 0),
+              image: getCoverUrl({
+                caaReleaseMbid: al.caa_release_mbid || al.release_mbid,
+                caaId: al.caa_id,
+                releaseMbid: al.release_mbid,
+              }),
+              url: al.release_mbid
+                ? `https://musicbrainz.org/release/${encodeURIComponent(al.release_mbid)}`
+                : `https://listenbrainz.org/user/${encUser}/stats/`,
+            }));
+            if (period === 'all_time' && res?.payload?.total_release_count != null) {
+              state.totalAlbumCount = res.payload.total_release_count;
+              renderProfile();
+            }
+          } else {
+            const listens = await ensureStatsSourceListens();
+            const local = computeLocalTopStats(listens, 'albums', period);
+            state.topAlbums[period] = local.items;
+            if (local.items.length) {
+              state.statsFallbackNotice[noticeKey] = `ListenBrainz 공식 통계 집계 전이라 최근 청취 기록 ${formatNumber(local.sampleSize)}곡 기준으로 계산했습니다.`;
+            }
           }
         }
       } catch (err) {
@@ -1589,7 +1725,14 @@
         ? 'https://listenbrainz.org/'
         : `https://listenbrainz.org/user/${encodeURIComponent(state.username)}/`;
 
-      document.getElementById('profileAvatar').textContent = monogram(displayName);
+      const avatarEl = document.getElementById('profileAvatar');
+      if (!state.isDemo && CONFIG.AVATAR_URL && CONFIG.AVATAR_URL.trim()) {
+        const mono = escapeHtml(monogram(displayName)).replace(/'/g, '');
+        avatarEl.innerHTML = `<img src="${escapeHtml(CONFIG.AVATAR_URL.trim())}" alt="${escapeHtml(displayName)} 프로필 사진" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.parentElement.textContent='${mono}'" />`;
+      } else {
+        avatarEl.textContent = monogram(displayName);
+      }
+
       document.getElementById('profileName').textContent = displayName;
       const handleEl = document.getElementById('profileHandle');
       handleEl.textContent = `@${handle}`;
@@ -1707,6 +1850,11 @@
         return;
       }
 
+      const fallbackNotice = state.statsFallbackNotice[`${state.activeTab}:${state.period}`];
+      const noticeHtml = fallbackNotice
+        ? `<div style="margin-bottom:10px;font-size:12px;color:var(--text-muted);padding:0 2px;">${escapeHtml(fallbackNotice)}</div>`
+        : '';
+
       if (state.activeTab === 'artists') {
         const list = state.topArtists[state.period] || [];
         if (!list.length) {
@@ -1714,7 +1862,7 @@
           return;
         }
         const max = Math.max(...list.map((a) => a.playcount), 1);
-        area.innerHTML = `<div class="panel">${list
+        area.innerHTML = `${noticeHtml}<div class="panel">${list
           .map(
             (a, i) => `
           <div class="rank-row">
@@ -1739,7 +1887,7 @@
           return;
         }
         const max = Math.max(...list.map((t) => t.playcount), 1);
-        area.innerHTML = `<div class="panel">${list
+        area.innerHTML = `${noticeHtml}<div class="panel">${list
           .map((t, i) => `
           <div class="rank-row">
             <div class="rank-num tabular">${i + 1}</div>
@@ -1765,7 +1913,7 @@
           area.innerHTML = `<div class="panel"><div class="empty-state">이 기간의 Top 앨범 통계가 아직 집계되지 않았거나 기록이 없습니다.</div></div>`;
           return;
         }
-        area.innerHTML = `<div class="albums-grid">${list
+        area.innerHTML = `${noticeHtml}<div class="albums-grid">${list
           .map((al, i) => `
           <a class="album-card" href="${escapeHtml(al.url)}" target="_blank" rel="noopener noreferrer">
             <div class="album-cover">
