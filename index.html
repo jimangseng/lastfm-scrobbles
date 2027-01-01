@@ -1,0 +1,2029 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Listening Log — ListenBrainz 스크로블 기록</title>
+  <meta name="description" content="API 키나 로그인 없이 ListenBrainz(Last.fm 자동 동기화 지원)에서 스크로블한 최근 곡, 현재 재생 중인 곡, 기간별 Top 아티스트·트랙·앨범을 한눈에 확인하는 개인 청취 기록 페이지입니다." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Dark editorial listening room palette */
+      --bg: hsl(240 6% 7%);
+      --bg-elevated: hsl(240 6% 10%);
+      --bg-subtle: hsl(240 5% 13%);
+      --bg-hover: hsl(240 5% 16%);
+      --border: hsl(240 5% 18%);
+      --border-strong: hsl(240 5% 24%);
+      --text: hsl(0 0% 95%);
+      --text-secondary: hsl(240 5% 68%);
+      --text-muted: hsl(240 4% 48%);
+      --accent: hsl(24 90% 56%);
+      --accent-soft: hsl(24 90% 56% / 0.14);
+      --accent-hover: hsl(24 90% 62%);
+      --live: hsl(145 63% 46%);
+      --live-soft: hsl(145 63% 46% / 0.14);
+      --love: hsl(348 83% 58%);
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+      --shadow-lg: 0 18px 40px -12px rgba(0, 0, 0, 0.55);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 18px;
+      --font: 'DM Sans', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    html[data-theme="light"] {
+      --bg: hsl(36 24% 96%);
+      --bg-elevated: hsl(0 0% 100%);
+      --bg-subtle: hsl(36 16% 93%);
+      --bg-hover: hsl(36 14% 89%);
+      --border: hsl(36 12% 86%);
+      --border-strong: hsl(36 10% 78%);
+      --text: hsl(240 8% 12%);
+      --text-secondary: hsl(240 5% 36%);
+      --text-muted: hsl(240 4% 52%);
+      --accent: hsl(22 86% 48%);
+      --accent-soft: hsl(22 86% 48% / 0.11);
+      --accent-hover: hsl(22 86% 42%);
+      --live: hsl(145 60% 34%);
+      --live-soft: hsl(145 60% 34% / 0.12);
+      --love: hsl(348 78% 48%);
+      --shadow-sm: 0 2px 10px rgba(24, 20, 14, 0.06);
+      --shadow-lg: 0 18px 36px -14px rgba(24, 20, 14, 0.16);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Demo Banner */
+    .demo-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin-bottom: 20px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .demo-banner strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Error Banner */
+    .error-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .error-banner.show {
+      display: flex;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: #fff;
+    }
+
+    .btn-icon {
+      padding: 7px 9px;
+    }
+
+    .btn.is-active {
+      color: var(--live);
+      border-color: var(--border-strong);
+      background: var(--live-soft);
+    }
+
+    .refresh-spin svg {
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Profile Header */
+    .profile-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .profile-top {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .avatar {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 22px;
+      color: var(--text-secondary);
+    }
+
+    .profile-identity {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .profile-name-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .profile-name {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .profile-handle {
+      font-size: 13px;
+      color: var(--text-muted);
+      transition: color 0.15s ease;
+    }
+
+    .profile-handle:hover {
+      color: var(--accent);
+    }
+
+    .profile-meta {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .stat {
+      min-width: 0;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    /* Now Playing Spotlight */
+    .spotlight {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 20px 24px;
+      margin-bottom: 24px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .spotlight-cover {
+      width: 96px;
+      height: 96px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .spotlight-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .spotlight-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .spotlight-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .spotlight-status.live {
+      color: var(--live);
+    }
+
+    .eq {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+    }
+
+    .eq span {
+      width: 2.5px;
+      background: var(--live);
+      border-radius: 2px;
+      animation: eq 1s ease-in-out infinite;
+    }
+
+    .eq span:nth-child(1) { height: 5px; animation-delay: 0s; }
+    .eq span:nth-child(2) { height: 11px; animation-delay: 0.2s; }
+    .eq span:nth-child(3) { height: 7px; animation-delay: 0.4s; }
+
+    @keyframes eq {
+      0%, 100% { transform: scaleY(0.45); }
+      50% { transform: scaleY(1); }
+    }
+
+    .spotlight-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .spotlight-title a:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .spotlight-sub {
+      margin-top: 4px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .spotlight-meta {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .love-tag {
+      color: var(--love);
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Navigation Tabs & Controls */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      background: var(--bg-subtle);
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-subtle);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .sub-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .search-input {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 11px;
+      font-size: 13px;
+      color: var(--text);
+      width: 210px;
+      max-width: 100%;
+      transition: border-color 0.15s ease;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--border-strong);
+    }
+
+    .period-group {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .period-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .period-btn:hover {
+      color: var(--text);
+    }
+
+    .period-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    }
+
+    /* List Surface */
+    .panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .track-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      transition: background-color 0.12s ease;
+    }
+
+    .track-row:last-child {
+      border-bottom: none;
+    }
+
+    .track-row:hover {
+      background: var(--bg-hover);
+    }
+
+    .track-row.is-now-playing {
+      background: var(--live-soft);
+    }
+
+    .track-row.is-now-playing:hover {
+      background: var(--live-soft);
+    }
+
+    .track-art {
+      width: 44px;
+      height: 44px;
+      border-radius: 7px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .track-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .track-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .track-name {
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .track-name a:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .track-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .track-time {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .track-time.live {
+      color: var(--live);
+      font-weight: 600;
+    }
+
+    /* Ranked Rows (Top Artists / Top Tracks) */
+    .rank-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      transition: background-color 0.12s ease;
+    }
+
+    .rank-row:last-child {
+      border-bottom: none;
+    }
+
+    .rank-row:hover {
+      background: var(--bg-hover);
+    }
+
+    .rank-num {
+      width: 24px;
+      text-align: right;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .rank-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .rank-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .rank-title {
+      font-weight: 600;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rank-title a:hover {
+      text-decoration: underline;
+    }
+
+    .rank-sub {
+      font-weight: 400;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      margin-left: 6px;
+    }
+
+    .rank-count {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 5px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Albums Grid */
+    .albums-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+      gap: 14px;
+    }
+
+    .album-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .album-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+    }
+
+    .album-cover {
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      background: var(--bg-subtle);
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text-muted);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .album-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .album-rank {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(0, 0, 0, 0.68);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      backdrop-filter: blur(4px);
+    }
+
+    .album-body {
+      padding: 11px 12px 13px;
+    }
+
+    .album-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .album-artist {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .album-plays {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* Pagination / Footer Status */
+    .list-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .empty-state {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    .footer {
+      margin-top: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .footer a:hover {
+      color: var(--text);
+      text-decoration: underline;
+    }
+
+    /* Skeleton Loader */
+    .skeleton {
+      background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--bg-hover) 50%, var(--bg-subtle) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s ease-in-out infinite;
+      border-radius: 6px;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Settings Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .modal h2 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .modal p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .modal p a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: var(--text);
+    }
+
+    .field input, .field select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+    }
+
+    .field input:focus, .field select:focus {
+      outline: none;
+      border-color: var(--border-strong);
+    }
+
+    .field-hint {
+      margin-top: 5px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .modal-actions-right {
+      display: flex;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .container {
+        padding: 18px 14px 48px;
+      }
+      .profile-card {
+        padding: 18px;
+      }
+      .stats-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .spotlight {
+        padding: 16px;
+        gap: 14px;
+      }
+      .spotlight-cover {
+        width: 72px;
+        height: 72px;
+      }
+      .spotlight-title {
+        font-size: 17px;
+      }
+      .search-input {
+        width: 100%;
+      }
+      .sub-controls {
+        width: 100%;
+      }
+      .albums-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Demo Mode Banner -->
+    <div id="demoBanner" class="demo-banner" style="display: none;">
+      <span><strong>미리보기 모드</strong> — 샘플 데이터를 표시 중입니다. ListenBrainz 아이디만 입력하면 API 키·로그인 없이 바로 연결됩니다.</span>
+      <button class="btn btn-primary" type="button" onclick="openSettings()">아이디 연결하기</button>
+    </div>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" class="error-banner" role="alert">
+      <span id="errorText"></span>
+      <button class="btn" type="button" onclick="openSettings()">설정 확인</button>
+    </div>
+
+    <!-- Top Utility Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">LB</span>
+        <span>Listening Log</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="autoRefreshBtn" class="btn is-active" type="button" title="자동 새로고침 켜기/끄기">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span id="autoRefreshLabel" class="tabular">30초 후 갱신</span>
+        </button>
+        <button id="manualRefreshBtn" class="btn btn-icon" type="button" title="지금 새로고침" aria-label="지금 새로고침">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button id="themeBtn" class="btn btn-icon" type="button" title="테마 전환" aria-label="테마 전환">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="settingsBtn" class="btn" type="button" onclick="openSettings()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>설정</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Profile Summary -->
+    <section class="profile-card" aria-label="프로필 요약">
+      <div class="profile-top">
+        <div id="profileAvatar" class="avatar">L</div>
+        <div class="profile-identity">
+          <div class="profile-name-row">
+            <h1 id="profileName" class="profile-name">불러오는 중...</h1>
+            <a id="profileHandle" class="profile-handle" href="#" target="_blank" rel="noopener noreferrer">@user</a>
+          </div>
+          <div id="profileMeta" class="profile-meta"></div>
+        </div>
+        <a id="profileExternal" class="btn" href="#" target="_blank" rel="noopener noreferrer">
+          ListenBrainz 프로필 ↗
+        </a>
+      </div>
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-label">총 스크로블</div>
+          <div id="statScrobbles" class="stat-value tabular">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">아티스트 (전체)</div>
+          <div id="statArtists" class="stat-value tabular">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">앨범 (전체)</div>
+          <div id="statAlbums" class="stat-value tabular">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">트랙 (전체)</div>
+          <div id="statTracks" class="stat-value tabular">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Now Playing / Latest Track Spotlight -->
+    <section id="spotlight" class="spotlight" aria-label="현재 재생 중인 곡">
+      <div id="spotlightCover" class="spotlight-cover">♪</div>
+      <div class="spotlight-body">
+        <div id="spotlightStatus" class="spotlight-status">최근 스크로블</div>
+        <h2 id="spotlightTitle" class="spotlight-title">—</h2>
+        <div id="spotlightSub" class="spotlight-sub">—</div>
+        <div id="spotlightMeta" class="spotlight-meta"></div>
+      </div>
+    </section>
+
+    <!-- Main Tabs & Filters -->
+    <nav class="controls-bar" aria-label="기록 분류">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="recent">최근 스크로블</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="artists">Top 아티스트</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="tracks">Top 트랙</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="albums">Top 앨범</button>
+      </div>
+
+      <div id="recentControls" class="sub-controls">
+        <input id="searchInput" class="search-input" type="search" placeholder="곡, 아티스트, 앨범 검색..." aria-label="최근 스크로블 검색" />
+        <button id="lovedOnlyBtn" class="btn" type="button" title="좋아요 표시한 곡만 보기">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>좋아요</span>
+        </button>
+      </div>
+
+      <div id="periodControls" class="sub-controls" style="display: none;">
+        <div class="period-group" role="group" aria-label="조회 기간">
+          <button class="period-btn" data-period="week">7일</button>
+          <button class="period-btn active" data-period="month">1개월</button>
+          <button class="period-btn" data-period="quarter">3개월</button>
+          <button class="period-btn" data-period="half_yearly">6개월</button>
+          <button class="period-btn" data-period="year">1년</button>
+          <button class="period-btn" data-period="all_time">전체</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main Dynamic View -->
+    <main id="contentArea"></main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span id="lastUpdated">마지막 업데이트: —</span>
+      <span>Powered by <a href="https://listenbrainz.org/" target="_blank" rel="noopener noreferrer">ListenBrainz Public API</a> · API 키·로그인 불필요</span>
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <h2 id="modalTitle">ListenBrainz 연결 설정</h2>
+      <p>
+        코드 상단의 <code>CONFIG.USERNAME</code>에 직접 입력해 배포하거나, 여기서 브라우저에 저장해 바로 테스트할 수 있습니다.
+        <a href="https://listenbrainz.org/settings/music-services/details/" target="_blank" rel="noopener noreferrer">ListenBrainz 설정</a>에서 Last.fm 기록을 무료로 자동 동기화할 수 있습니다.
+      </p>
+      <form id="settingsForm">
+        <div class="field">
+          <label for="inputUsername">ListenBrainz 아이디 (Username)</label>
+          <input id="inputUsername" type="text" placeholder="예: iliekcomputers" autocomplete="off" />
+          <div class="field-hint">API 키 없이 아이디만으로 공개 청취 기록을 불러옵니다.</div>
+        </div>
+        <div class="field">
+          <label for="inputInterval">자동 새로고침 주기</label>
+          <select id="inputInterval">
+            <option value="15">15초</option>
+            <option value="30" selected>30초</option>
+            <option value="60">60초</option>
+            <option value="120">2분</option>
+          </select>
+        </div>
+        <div id="settingsError" style="display:none;margin-top:8px;padding:8px 10px;border-radius:6px;background:var(--accent-soft);border:1px solid var(--accent);font-size:12.5px;color:var(--text);"></div>
+        <div class="modal-actions">
+          <button id="useDemoBtn" class="btn" type="button">데모 보기</button>
+          <div class="modal-actions-right">
+            <button class="btn" type="button" onclick="closeSettings()">취소</button>
+            <button id="saveSettingsBtn" class="btn btn-primary" type="button">저장하고 불러오기</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+     *  설정 — ListenBrainz 아이디만 입력하면 API 키·로그인 없이 바로 작동합니다!
+     *  Last.fm 기록 가져오기/연동: https://listenbrainz.org/settings/music-services/details/
+     * ===================================================================== */
+    const CONFIG = {
+      USERNAME: '',          // 여기에 ListenBrainz 아이디를 입력하세요 (예: 'my_username')
+      AUTO_REFRESH_SEC: 30,  // 자동 새로고침 주기(초)
+      RECENT_LIMIT: 50,      // 최근 스크로블 조회 개수 (최대 100)
+      TOP_LIMIT: 10,         // Top 아티스트/트랙/앨범 조회 개수
+    };
+
+    const LB_API_BASE = 'https://api.listenbrainz.org/1';
+    const STORAGE_KEY = 'listenbrainz_scrobble_log_settings_v1';
+    const THEME_KEY = 'listenbrainz_scrobble_log_theme_v1';
+
+    const state = {
+      username: '',
+      isDemo: false,
+      autoRefresh: true,
+      refreshSec: CONFIG.AUTO_REFRESH_SEC,
+      countdown: CONFIG.AUTO_REFRESH_SEC,
+      activeTab: 'recent',
+      period: 'month',
+      searchQuery: '',
+      lovedOnly: false,
+      recentListens: [],
+      nowPlaying: null,
+      lovedMbids: new Set(),
+      lovedMsids: new Set(),
+      totalListenCount: 0,
+      totalArtistCount: null,
+      totalAlbumCount: null,
+      totalTrackCount: null,
+      oldestTs: null,
+      hasMoreRecent: false,
+      topArtists: {},
+      topTracks: {},
+      topAlbums: {},
+      loading: false,
+      timerId: null,
+    };
+
+    /* ---------------------------------------------------------------------
+     *  미리보기(데모) 샘플 데이터
+     * --------------------------------------------------------------------- */
+    function buildDemoData() {
+      const now = Math.floor(Date.now() / 1000);
+      const art = (bg, fg, label) =>
+        `data:image/svg+xml;utf8,${encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">` +
+          `<rect width="300" height="300" fill="${bg}"/>` +
+          `<circle cx="150" cy="150" r="88" fill="${fg}" opacity="0.16"/>` +
+          `<circle cx="150" cy="150" r="32" fill="${bg}" opacity="0.8"/>` +
+          `<text x="150" y="256" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="700" fill="${fg}" opacity="0.85">${label}</text>` +
+          `</svg>`
+        )}`;
+
+      const covers = {
+        iu: art('#2b3340', '#d8e3f0', 'THE WINNING'),
+        silica: art('#3b251c', '#f4b183', 'POWER ANDRE 99'),
+        wave: art('#1e312e', '#9bd1c6', '0.1 FLAWS'),
+        honne: art('#262838', '#c7cbe6', 'NO SONG'),
+        lamp: art('#3a3326', '#f2e0b6', 'FOR LOVERS'),
+        nujabes: art('#222f3a', '#a8c8e8', 'MODAL SOUL'),
+      };
+
+      const nowPlaying = {
+        name: 'Shopper', artist: '아이유 (IU)', album: 'The Winning',
+        image: covers.iu, loved: true, nowPlaying: true, ts: null, url: 'https://listenbrainz.org/'
+      };
+
+      const listens = [
+        { name: 'NO PAIN', artist: 'Silica Gel', album: 'POWER ANDRE 99', image: covers.silica, loved: true, nowPlaying: false, ts: now - 240, url: 'https://listenbrainz.org/' },
+        { name: 'bad', artist: 'wave to earth', album: '0.1 flaws and all.', image: covers.wave, loved: false, nowPlaying: false, ts: now - 690, url: 'https://listenbrainz.org/' },
+        { name: 'Luv(sic), Pt. 3', artist: 'Nujabes', album: 'Modal Soul', image: covers.nujabes, loved: true, nowPlaying: false, ts: now - 1420, url: 'https://listenbrainz.org/' },
+        { name: '恋人へ', artist: 'Lamp', album: 'For Lovers', image: covers.lamp, loved: false, nowPlaying: false, ts: now - 2100, url: 'https://listenbrainz.org/' },
+        { name: 'Day 1 ◑', artist: 'HONNE', album: 'Love Me / Love Me Not', image: covers.honne, loved: false, nowPlaying: false, ts: now - 3840, url: 'https://listenbrainz.org/' },
+        { name: 'seasons', artist: 'wave to earth', album: '0.1 flaws and all.', image: covers.wave, loved: true, nowPlaying: false, ts: now - 5400, url: 'https://listenbrainz.org/' },
+        { name: 'Tik Tak Tok (Feat. So!YoON!)', artist: 'Silica Gel', album: 'POWER ANDRE 99', image: covers.silica, loved: false, nowPlaying: false, ts: now - 8200, url: 'https://listenbrainz.org/' },
+        { name: 'Love wins all', artist: '아이유 (IU)', album: 'The Winning', image: covers.iu, loved: true, nowPlaying: false, ts: now - 12400, url: 'https://listenbrainz.org/' },
+        { name: 'Feather', artist: 'Nujabes', album: 'Modal Soul', image: covers.nujabes, loved: false, nowPlaying: false, ts: now - 24900, url: 'https://listenbrainz.org/' },
+        { name: 'Location Unknown ◐', artist: 'HONNE', album: 'Love Me / Love Me Not', image: covers.honne, loved: false, nowPlaying: false, ts: now - 86400 - 1200, url: 'https://listenbrainz.org/' },
+        { name: '꿈속에서', artist: 'Lamp', album: 'For Lovers', image: covers.lamp, loved: true, nowPlaying: false, ts: now - 86400 * 2 - 600, url: 'https://listenbrainz.org/' },
+      ];
+
+      const periodScale = {
+        week: 0.14,
+        month: 0.42,
+        quarter: 0.78,
+        half_yearly: 1.25,
+        year: 1.9,
+        all_time: 3.4,
+      };
+
+      const baseArtists = [
+        { name: 'Silica Gel', playcount: 342, url: 'https://listenbrainz.org/' },
+        { name: 'wave to earth', playcount: 289, url: 'https://listenbrainz.org/' },
+        { name: '아이유 (IU)', playcount: 245, url: 'https://listenbrainz.org/' },
+        { name: 'Nujabes', playcount: 198, url: 'https://listenbrainz.org/' },
+        { name: 'Lamp', playcount: 174, url: 'https://listenbrainz.org/' },
+        { name: 'HONNE', playcount: 132, url: 'https://listenbrainz.org/' },
+        { name: 'Radiohead', playcount: 118, url: 'https://listenbrainz.org/' },
+        { name: '검정치마', playcount: 96, url: 'https://listenbrainz.org/' },
+      ];
+
+      const baseTracks = [
+        { name: 'NO PAIN', artist: 'Silica Gel', playcount: 86, image: covers.silica, url: 'https://listenbrainz.org/' },
+        { name: 'bad', artist: 'wave to earth', playcount: 74, image: covers.wave, url: 'https://listenbrainz.org/' },
+        { name: 'Shopper', artist: '아이유 (IU)', playcount: 68, image: covers.iu, url: 'https://listenbrainz.org/' },
+        { name: 'Luv(sic), Pt. 3', artist: 'Nujabes', playcount: 61, image: covers.nujabes, url: 'https://listenbrainz.org/' },
+        { name: 'seasons', artist: 'wave to earth', playcount: 55, image: covers.wave, url: 'https://listenbrainz.org/' },
+        { name: '恋人へ', artist: 'Lamp', playcount: 49, image: covers.lamp, url: 'https://listenbrainz.org/' },
+        { name: 'Day 1 ◑', artist: 'HONNE', playcount: 42, image: covers.honne, url: 'https://listenbrainz.org/' },
+        { name: 'Love wins all', artist: '아이유 (IU)', playcount: 37, image: covers.iu, url: 'https://listenbrainz.org/' },
+      ];
+
+      const baseAlbums = [
+        { name: 'POWER ANDRE 99', artist: 'Silica Gel', playcount: 214, image: covers.silica, url: 'https://listenbrainz.org/' },
+        { name: '0.1 flaws and all.', artist: 'wave to earth', playcount: 192, image: covers.wave, url: 'https://listenbrainz.org/' },
+        { name: 'The Winning', artist: '아이유 (IU)', playcount: 168, image: covers.iu, url: 'https://listenbrainz.org/' },
+        { name: 'Modal Soul', artist: 'Nujabes', playcount: 145, image: covers.nujabes, url: 'https://listenbrainz.org/' },
+        { name: 'For Lovers', artist: 'Lamp', playcount: 131, image: covers.lamp, url: 'https://listenbrainz.org/' },
+        { name: 'Love Me / Love Me Not', artist: 'HONNE', playcount: 109, image: covers.honne, url: 'https://listenbrainz.org/' },
+      ];
+
+      const topArtists = {};
+      const topTracks = {};
+      const topAlbums = {};
+      for (const [period, factor] of Object.entries(periodScale)) {
+        topArtists[period] = baseArtists.map((a) => ({ ...a, playcount: Math.max(1, Math.round(a.playcount * factor)) }));
+        topTracks[period] = baseTracks.map((t) => ({ ...t, playcount: Math.max(1, Math.round(t.playcount * factor)) }));
+        topAlbums[period] = baseAlbums.map((al) => ({ ...al, playcount: Math.max(1, Math.round(al.playcount * factor)) }));
+      }
+
+      return { nowPlaying, listens, topArtists, topTracks, topAlbums };
+    }
+
+    /* ---------------------------------------------------------------------
+     *  유틸리티
+     * --------------------------------------------------------------------- */
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatNumber(n) {
+      const num = Number(n);
+      if (!Number.isFinite(num)) return '—';
+      return num.toLocaleString('ko-KR');
+    }
+
+    function getCoverUrl({ caaReleaseMbid, caaId, releaseMbid }) {
+      if (caaReleaseMbid && caaId) {
+        return `https://coverartarchive.org/release/${encodeURIComponent(caaReleaseMbid)}/${encodeURIComponent(caaId)}-250.jpg`;
+      }
+      if (releaseMbid) {
+        return `https://coverartarchive.org/release/${encodeURIComponent(releaseMbid)}/front-250`;
+      }
+      return '';
+    }
+
+    function buildCoverImg(src, fallbackText) {
+      if (!src) return escapeHtml(monogram(fallbackText));
+      const mono = escapeHtml(monogram(fallbackText));
+      return `<img src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.parentElement.textContent='${mono.replace(/'/g, '')}'" />`;
+    }
+
+    function formatRelativeTime(ts) {
+      if (!ts) return '';
+      const diff = Math.floor(Date.now() / 1000) - Number(ts);
+      if (diff < 45) return '방금 전';
+      if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
+      if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}일 전`;
+      const d = new Date(Number(ts) * 1000);
+      return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatFullDate(ts) {
+      if (!ts) return '';
+      const d = new Date(Number(ts) * 1000);
+      return d.toLocaleString('ko-KR', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function monogram(text) {
+      const clean = String(text || '?').trim();
+      return clean ? clean.charAt(0).toUpperCase() : '?';
+    }
+
+    function showError(msg) {
+      const banner = document.getElementById('errorBanner');
+      const text = document.getElementById('errorText');
+      if (!msg) {
+        banner.classList.remove('show');
+        text.textContent = '';
+        return;
+      }
+      text.textContent = msg;
+      banner.classList.add('show');
+    }
+
+    /* ---------------------------------------------------------------------
+     *  ListenBrainz 공개 API 호출 (API 키 불필요)
+     * --------------------------------------------------------------------- */
+    async function lbFetch(path, { allow204 = false } = {}) {
+      const res = await fetch(`${LB_API_BASE}${path}`);
+      if (allow204 && res.status === 204) return null;
+      if (res.status === 404) {
+        throw new Error(`"${state.username}" 사용자를 ListenBrainz에서 찾을 수 없습니다.`);
+      }
+      if (res.status === 429) {
+        throw new Error('요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+      }
+      if (!res.ok) {
+        throw new Error(`ListenBrainz API 오류 (${res.status})`);
+      }
+      return res.json();
+    }
+
+    function mapListen(item, isNowPlaying = false) {
+      const meta = item?.track_metadata || {};
+      const mapping = meta.mbid_mapping || {};
+      const add = meta.additional_info || {};
+      const releaseMbid = mapping.release_mbid || add.release_mbid || '';
+      const recordingMbid = mapping.recording_mbid || add.recording_mbid || '';
+      const caaReleaseMbid = mapping.caa_release_mbid || releaseMbid;
+      const caaId = mapping.caa_id || null;
+      const msid = item?.recording_msid || '';
+
+      const loved = Boolean(
+        (recordingMbid && state.lovedMbids.has(recordingMbid)) ||
+        (msid && state.lovedMsids.has(msid))
+      );
+
+      const url = recordingMbid
+        ? `https://musicbrainz.org/recording/${encodeURIComponent(recordingMbid)}`
+        : `https://listenbrainz.org/user/${encodeURIComponent(state.username)}/`;
+
+      return {
+        name: meta.track_name || '(제목 없음)',
+        artist: meta.artist_name || '(아티스트 미상)',
+        album: meta.release_name || '',
+        image: getCoverUrl({ caaReleaseMbid, caaId, releaseMbid }),
+        loved,
+        nowPlaying: isNowPlaying,
+        ts: isNowPlaying ? null : Number(item.listened_at || 0),
+        url,
+      };
+    }
+
+    async function loadAllData({ appendRecent = false } = {}) {
+      if (state.isDemo) {
+        const demo = buildDemoData();
+        state.nowPlaying = demo.nowPlaying;
+        state.recentListens = demo.listens;
+        state.totalListenCount = 48219;
+        state.totalArtistCount = 1482;
+        state.totalAlbumCount = 3290;
+        state.totalTrackCount = 7845;
+        state.topArtists = demo.topArtists;
+        state.topTracks = demo.topTracks;
+        state.topAlbums = demo.topAlbums;
+        state.hasMoreRecent = false;
+        showError('');
+        document.getElementById('demoBanner').style.display = 'flex';
+        renderAll();
+        updateTimestamp();
+        return;
+      }
+
+      document.getElementById('demoBanner').style.display = 'none';
+      const refreshBtn = document.getElementById('manualRefreshBtn');
+      refreshBtn.classList.add('refresh-spin');
+      state.loading = true;
+      showError('');
+
+      const encUser = encodeURIComponent(state.username);
+
+      try {
+        if (appendRecent && state.oldestTs) {
+          const res = await lbFetch(`/user/${encUser}/listens?count=${CONFIG.RECENT_LIMIT}&max_ts=${state.oldestTs}`);
+          const raw = res?.payload?.listens || [];
+          const mapped = raw.map((item) => mapListen(item, false));
+          state.recentListens = [...state.recentListens, ...mapped];
+          if (mapped.length > 0) {
+            state.oldestTs = mapped[mapped.length - 1].ts;
+          }
+          state.hasMoreRecent = raw.length >= CONFIG.RECENT_LIMIT;
+          renderContent();
+        } else {
+          const [countRes, playingRes, listensRes, feedbackRes] = await Promise.all([
+            lbFetch(`/user/${encUser}/listen-count`),
+            lbFetch(`/user/${encUser}/playing-now`),
+            lbFetch(`/user/${encUser}/listens?count=${CONFIG.RECENT_LIMIT}`),
+            lbFetch(`/feedback/user/${encUser}/get-feedback?score=1&count=100`, { allow204: true }).catch(() => null),
+          ]);
+
+          // 좋아요 목록 반영
+          state.lovedMbids = new Set();
+          state.lovedMsids = new Set();
+          for (const fb of (feedbackRes?.feedback || [])) {
+            if (fb.recording_mbid) state.lovedMbids.add(fb.recording_mbid);
+            if (fb.recording_msid) state.lovedMsids.add(fb.recording_msid);
+          }
+
+          state.totalListenCount = Number(countRes?.payload?.count ?? 0);
+
+          const playingRaw = playingRes?.payload?.listens || [];
+          state.nowPlaying = playingRaw.length ? mapListen(playingRaw[0], true) : null;
+
+          const rawListens = listensRes?.payload?.listens || [];
+          state.recentListens = rawListens.map((item) => mapListen(item, false));
+          state.oldestTs = state.recentListens.length ? state.recentListens[state.recentListens.length - 1].ts : null;
+          state.hasMoreRecent = rawListens.length >= CONFIG.RECENT_LIMIT;
+
+          // 전체 아티스트/앨범/트랙 개수는 all_time 통계에서 보조로 채움 (실패해도 무시)
+          if (state.totalArtistCount === null) {
+            Promise.all([
+              lbFetch(`/stats/user/${encUser}/artists?range=all_time&count=1`, { allow204: true }).catch(() => null),
+              lbFetch(`/stats/user/${encUser}/releases?range=all_time&count=1`, { allow204: true }).catch(() => null),
+              lbFetch(`/stats/user/${encUser}/recordings?range=all_time&count=1`, { allow204: true }).catch(() => null),
+            ]).then(([ar, re, tr]) => {
+              state.totalArtistCount = ar?.payload?.total_artist_count ?? null;
+              state.totalAlbumCount = re?.payload?.total_release_count ?? null;
+              state.totalTrackCount = tr?.payload?.total_recording_count ?? null;
+              renderProfile();
+            });
+          }
+
+          if (state.activeTab !== 'recent') {
+            await loadTopData(state.activeTab, state.period, true);
+          }
+
+          renderAll();
+        }
+        updateTimestamp();
+      } catch (err) {
+        showError(err.message || 'ListenBrainz 데이터를 불러오지 못했습니다.');
+      } finally {
+        state.loading = false;
+        refreshBtn.classList.remove('refresh-spin');
+      }
+    }
+
+    async function loadTopData(tab, period, force = false) {
+      if (state.isDemo) return;
+      if (tab === 'artists' && !force && state.topArtists[period] !== undefined) return;
+      if (tab === 'tracks' && !force && state.topTracks[period] !== undefined) return;
+      if (tab === 'albums' && !force && state.topAlbums[period] !== undefined) return;
+
+      renderSkeleton();
+      const encUser = encodeURIComponent(state.username);
+
+      try {
+        if (tab === 'artists') {
+          const res = await lbFetch(`/stats/user/${encUser}/artists?range=${period}&count=${CONFIG.TOP_LIMIT}`, { allow204: true });
+          const raw = res?.payload?.artists || [];
+          state.topArtists[period] = raw.map((a) => ({
+            name: a.artist_name || '(아티스트 미상)',
+            playcount: Number(a.listen_count || 0),
+            url: a.artist_mbid
+              ? `https://musicbrainz.org/artist/${encodeURIComponent(a.artist_mbid)}`
+              : `https://listenbrainz.org/user/${encUser}/stats/`,
+          }));
+          if (period === 'all_time' && res?.payload?.total_artist_count != null) {
+            state.totalArtistCount = res.payload.total_artist_count;
+            renderProfile();
+          }
+        } else if (tab === 'tracks') {
+          const res = await lbFetch(`/stats/user/${encUser}/recordings?range=${period}&count=${CONFIG.TOP_LIMIT}`, { allow204: true });
+          const raw = res?.payload?.recordings || [];
+          state.topTracks[period] = raw.map((t) => ({
+            name: t.track_name || '(제목 없음)',
+            artist: t.artist_name || '',
+            playcount: Number(t.listen_count || 0),
+            image: getCoverUrl({
+              caaReleaseMbid: t.caa_release_mbid || t.release_mbid,
+              caaId: t.caa_id,
+              releaseMbid: t.release_mbid,
+            }),
+            url: t.recording_mbid
+              ? `https://musicbrainz.org/recording/${encodeURIComponent(t.recording_mbid)}`
+              : `https://listenbrainz.org/user/${encUser}/stats/`,
+          }));
+          if (period === 'all_time' && res?.payload?.total_recording_count != null) {
+            state.totalTrackCount = res.payload.total_recording_count;
+            renderProfile();
+          }
+        } else if (tab === 'albums') {
+          const res = await lbFetch(`/stats/user/${encUser}/releases?range=${period}&count=${CONFIG.TOP_LIMIT}`, { allow204: true });
+          const raw = res?.payload?.releases || [];
+          state.topAlbums[period] = raw.map((al) => ({
+            name: al.release_name || '(앨범 미상)',
+            artist: al.artist_name || '',
+            playcount: Number(al.listen_count || 0),
+            image: getCoverUrl({
+              caaReleaseMbid: al.caa_release_mbid || al.release_mbid,
+              caaId: al.caa_id,
+              releaseMbid: al.release_mbid,
+            }),
+            url: al.release_mbid
+              ? `https://musicbrainz.org/release/${encodeURIComponent(al.release_mbid)}`
+              : `https://listenbrainz.org/user/${encUser}/stats/`,
+          }));
+          if (period === 'all_time' && res?.payload?.total_release_count != null) {
+            state.totalAlbumCount = res.payload.total_release_count;
+            renderProfile();
+          }
+        }
+      } catch (err) {
+        showError(err.message || 'Top 통계를 불러오지 못했습니다.');
+      }
+    }
+
+    /* ---------------------------------------------------------------------
+     *  렌더링
+     * --------------------------------------------------------------------- */
+    function renderAll() {
+      renderProfile();
+      renderSpotlight();
+      renderContent();
+    }
+
+    function renderProfile() {
+      const displayName = state.isDemo ? '민수 (Demo)' : state.username;
+      const handle = state.isDemo ? 'sample_listener' : state.username;
+      const profileUrl = state.isDemo
+        ? 'https://listenbrainz.org/'
+        : `https://listenbrainz.org/user/${encodeURIComponent(state.username)}/`;
+
+      document.getElementById('profileAvatar').textContent = monogram(displayName);
+      document.getElementById('profileName').textContent = displayName;
+      const handleEl = document.getElementById('profileHandle');
+      handleEl.textContent = `@${handle}`;
+      handleEl.href = profileUrl;
+      document.getElementById('profileExternal').href = profileUrl;
+      document.getElementById('profileMeta').innerHTML = `<span>ListenBrainz 공개 기록 · API 키·로그인 불필요</span>`;
+
+      document.getElementById('statScrobbles').textContent = formatNumber(state.totalListenCount);
+      document.getElementById('statArtists').textContent = state.totalArtistCount != null ? formatNumber(state.totalArtistCount) : '—';
+      document.getElementById('statAlbums').textContent = state.totalAlbumCount != null ? formatNumber(state.totalAlbumCount) : '—';
+      document.getElementById('statTracks').textContent = state.totalTrackCount != null ? formatNumber(state.totalTrackCount) : '—';
+    }
+
+    function renderSpotlight() {
+      const track = state.nowPlaying || state.recentListens[0];
+      const coverEl = document.getElementById('spotlightCover');
+      const statusEl = document.getElementById('spotlightStatus');
+      const titleEl = document.getElementById('spotlightTitle');
+      const subEl = document.getElementById('spotlightSub');
+      const metaEl = document.getElementById('spotlightMeta');
+
+      if (!track) {
+        coverEl.textContent = '♪';
+        statusEl.className = 'spotlight-status';
+        statusEl.textContent = '최근 스크로블 없음';
+        titleEl.textContent = '표시할 곡이 없습니다';
+        subEl.textContent = '';
+        metaEl.textContent = '';
+        return;
+      }
+
+      coverEl.innerHTML = buildCoverImg(track.image, track.artist || track.name);
+
+      if (track.nowPlaying) {
+        statusEl.className = 'spotlight-status live';
+        statusEl.innerHTML = `<span class="eq" aria-hidden="true"><span></span><span></span><span></span></span> 현재 재생 중`;
+      } else {
+        statusEl.className = 'spotlight-status';
+        statusEl.textContent = `가장 최근 스크로블 · ${formatRelativeTime(track.ts)}`;
+      }
+
+      titleEl.innerHTML = `<a href="${escapeHtml(track.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(track.name)}</a>`;
+      subEl.textContent = track.album ? `${track.artist} — ${track.album}` : track.artist;
+
+      const metaParts = [];
+      if (track.loved) metaParts.push(`<span class="love-tag">♥ 좋아요</span>`);
+      if (!track.nowPlaying && track.ts) metaParts.push(`<span>${escapeHtml(formatFullDate(track.ts))}</span>`);
+      metaEl.innerHTML = metaParts.join('');
+    }
+
+    function renderSkeleton() {
+      const area = document.getElementById('contentArea');
+      area.innerHTML = `<div class="panel">${Array.from({ length: 6 })
+        .map(
+          () => `
+        <div class="track-row">
+          <div class="skeleton" style="width:44px;height:44px;border-radius:7px;flex-shrink:0;"></div>
+          <div style="flex:1;min-width:0;">
+            <div class="skeleton" style="height:14px;width:45%;margin-bottom:7px;"></div>
+            <div class="skeleton" style="height:12px;width:28%;"></div>
+          </div>
+          <div class="skeleton" style="height:12px;width:54px;"></div>
+        </div>`
+        )
+        .join('')}</div>`;
+    }
+
+    function renderContent() {
+      const area = document.getElementById('contentArea');
+
+      if (state.activeTab === 'recent') {
+        const q = state.searchQuery.trim().toLowerCase();
+        const combined = state.nowPlaying ? [state.nowPlaying, ...state.recentListens] : state.recentListens;
+        const filtered = combined.filter((t) => {
+          if (state.lovedOnly && !t.loved) return false;
+          if (!q) return true;
+          return (
+            t.name.toLowerCase().includes(q) ||
+            t.artist.toLowerCase().includes(q) ||
+            t.album.toLowerCase().includes(q)
+          );
+        });
+
+        if (!filtered.length) {
+          area.innerHTML = `<div class="panel"><div class="empty-state">조건에 맞는 스크로블 기록이 없습니다.</div></div>`;
+          return;
+        }
+
+        const rows = filtered
+          .map((t) => {
+            const heartHtml = t.loved ? `<span style="color:var(--love);font-size:12px;" title="좋아요">♥</span>` : '';
+            const timeLabel = t.nowPlaying ? '재생 중' : formatRelativeTime(t.ts);
+            const timeTitle = t.nowPlaying ? '현재 재생 중' : formatFullDate(t.ts);
+            return `
+            <div class="track-row ${t.nowPlaying ? 'is-now-playing' : ''}">
+              <div class="track-art">${buildCoverImg(t.image, t.artist || t.name)}</div>
+              <div class="track-info">
+                <div class="track-name">
+                  <a href="${escapeHtml(t.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.name)}</a>
+                  ${heartHtml}
+                </div>
+                <div class="track-sub">${escapeHtml(t.artist)}${t.album ? ` · ${escapeHtml(t.album)}` : ''}</div>
+              </div>
+              <div class="track-time tabular ${t.nowPlaying ? 'live' : ''}" title="${escapeHtml(timeTitle)}">${escapeHtml(timeLabel)}</div>
+            </div>`;
+          })
+          .join('');
+
+        const canLoadMore = !state.isDemo && state.hasMoreRecent && !q && !state.lovedOnly;
+        const footerHtml = canLoadMore
+          ? `<div class="list-footer"><button class="btn" type="button" onclick="loadMoreRecent()">이전 스크로블 더 불러오기</button></div>`
+          : '';
+
+        area.innerHTML = `<div class="panel">${rows}${footerHtml}</div>`;
+        return;
+      }
+
+      if (state.activeTab === 'artists') {
+        const list = state.topArtists[state.period] || [];
+        if (!list.length) {
+          area.innerHTML = `<div class="panel"><div class="empty-state">이 기간의 Top 아티스트 통계가 아직 집계되지 않았거나 기록이 없습니다.</div></div>`;
+          return;
+        }
+        const max = Math.max(...list.map((a) => a.playcount), 1);
+        area.innerHTML = `<div class="panel">${list
+          .map(
+            (a, i) => `
+          <div class="rank-row">
+            <div class="rank-num tabular">${i + 1}</div>
+            <div class="rank-main">
+              <div class="rank-header">
+                <div class="rank-title"><a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.name)}</a></div>
+                <div class="rank-count tabular">${formatNumber(a.playcount)}회</div>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.round((a.playcount / max) * 100))}%"></div></div>
+            </div>
+          </div>`
+          )
+          .join('')}</div>`;
+        return;
+      }
+
+      if (state.activeTab === 'tracks') {
+        const list = state.topTracks[state.period] || [];
+        if (!list.length) {
+          area.innerHTML = `<div class="panel"><div class="empty-state">이 기간의 Top 트랙 통계가 아직 집계되지 않았거나 기록이 없습니다.</div></div>`;
+          return;
+        }
+        const max = Math.max(...list.map((t) => t.playcount), 1);
+        area.innerHTML = `<div class="panel">${list
+          .map((t, i) => `
+          <div class="rank-row">
+            <div class="rank-num tabular">${i + 1}</div>
+            <div class="track-art" style="width:40px;height:40px;">${buildCoverImg(t.image, t.artist || t.name)}</div>
+            <div class="rank-main">
+              <div class="rank-header">
+                <div class="rank-title">
+                  <a href="${escapeHtml(t.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.name)}</a>
+                  <span class="rank-sub">${escapeHtml(t.artist)}</span>
+                </div>
+                <div class="rank-count tabular">${formatNumber(t.playcount)}회</div>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.round((t.playcount / max) * 100))}%"></div></div>
+            </div>
+          </div>`)
+          .join('')}</div>`;
+        return;
+      }
+
+      if (state.activeTab === 'albums') {
+        const list = state.topAlbums[state.period] || [];
+        if (!list.length) {
+          area.innerHTML = `<div class="panel"><div class="empty-state">이 기간의 Top 앨범 통계가 아직 집계되지 않았거나 기록이 없습니다.</div></div>`;
+          return;
+        }
+        area.innerHTML = `<div class="albums-grid">${list
+          .map((al, i) => `
+          <a class="album-card" href="${escapeHtml(al.url)}" target="_blank" rel="noopener noreferrer">
+            <div class="album-cover">
+              ${buildCoverImg(al.image, al.name)}
+              <span class="album-rank tabular">#${i + 1}</span>
+            </div>
+            <div class="album-body">
+              <div class="album-title">${escapeHtml(al.name)}</div>
+              <div class="album-artist">${escapeHtml(al.artist)}</div>
+              <div class="album-plays tabular">${formatNumber(al.playcount)}회 재생</div>
+            </div>
+          </a>`)
+          .join('')}</div>`;
+      }
+    }
+
+    function loadMoreRecent() {
+      loadAllData({ appendRecent: true });
+    }
+
+    function updateTimestamp() {
+      const now = new Date();
+      document.getElementById('lastUpdated').textContent = `마지막 업데이트: ${now.toLocaleTimeString('ko-KR')}`;
+    }
+
+    /* ---------------------------------------------------------------------
+     *  자동 새로고침
+     * --------------------------------------------------------------------- */
+    function startTimer() {
+      if (state.timerId) clearInterval(state.timerId);
+      state.countdown = state.refreshSec;
+      updateRefreshLabel();
+
+      state.timerId = setInterval(() => {
+        if (!state.autoRefresh || document.visibilityState === 'hidden') return;
+        state.countdown -= 1;
+        if (state.countdown <= 0) {
+          state.countdown = state.refreshSec;
+          if (!state.isDemo && !state.loading) {
+            loadAllData();
+          }
+        }
+        updateRefreshLabel();
+      }, 1000);
+    }
+
+    function updateRefreshLabel() {
+      const btn = document.getElementById('autoRefreshBtn');
+      const label = document.getElementById('autoRefreshLabel');
+      if (state.autoRefresh) {
+        btn.classList.add('is-active');
+        label.textContent = `${state.countdown}초 후 갱신`;
+      } else {
+        btn.classList.remove('is-active');
+        label.textContent = '자동 갱신 꺼짐';
+      }
+    }
+
+    /* ---------------------------------------------------------------------
+     *  설정 모달 / 테마
+     * --------------------------------------------------------------------- */
+    function safeStorageGet(key) {
+      try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch (_) { return null; }
+    }
+
+    function safeStorageSet(key, val) {
+      try { if (window.localStorage) window.localStorage.setItem(key, val); } catch (_) {}
+    }
+
+    function safeStorageRemove(key) {
+      try { if (window.localStorage) window.localStorage.removeItem(key); } catch (_) {}
+    }
+
+    function setSettingsError(msg) {
+      const el = document.getElementById('settingsError');
+      if (!el) return;
+      if (!msg) {
+        el.style.display = 'none';
+        el.textContent = '';
+      } else {
+        el.style.display = 'block';
+        el.textContent = msg;
+      }
+    }
+
+    function openSettings() {
+      document.getElementById('inputUsername').value = state.isDemo ? '' : state.username;
+      document.getElementById('inputInterval').value = String(state.refreshSec);
+      setSettingsError('');
+      document.getElementById('settingsModal').classList.add('open');
+      setTimeout(() => document.getElementById('inputUsername').focus(), 20);
+    }
+
+    function closeSettings() {
+      setSettingsError('');
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      safeStorageSet(THEME_KEY, theme);
+    }
+
+    function resolveInitialUser() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const qUser = params.get('user')?.trim() || '';
+        if (qUser) {
+          state.username = qUser;
+          state.isDemo = false;
+          return;
+        }
+      } catch (_) {}
+
+      if (CONFIG.USERNAME.trim()) {
+        state.username = CONFIG.USERNAME.trim();
+        state.isDemo = false;
+        return;
+      }
+
+      try {
+        const saved = JSON.parse(safeStorageGet(STORAGE_KEY) || 'null');
+        if (saved && saved.username) {
+          state.username = saved.username;
+          state.refreshSec = Number(saved.refreshSec) || CONFIG.AUTO_REFRESH_SEC;
+          state.isDemo = false;
+          return;
+        }
+      } catch (_) {}
+
+      state.isDemo = true;
+    }
+
+    function handleSaveSettings(e) {
+      if (e) e.preventDefault();
+      const username = document.getElementById('inputUsername').value.trim();
+      const refreshSec = Number(document.getElementById('inputInterval').value) || 30;
+
+      if (!username) {
+        setSettingsError('ListenBrainz 아이디를 입력해 주세요.');
+        document.getElementById('inputUsername').focus();
+        return;
+      }
+
+      setSettingsError('');
+      state.username = username;
+      state.refreshSec = refreshSec;
+      state.countdown = refreshSec;
+      state.isDemo = false;
+      state.totalArtistCount = null;
+      state.totalAlbumCount = null;
+      state.totalTrackCount = null;
+      state.topArtists = {};
+      state.topTracks = {};
+      state.topAlbums = {};
+
+      safeStorageSet(STORAGE_KEY, JSON.stringify({ username, refreshSec }));
+      closeSettings();
+      updateRefreshLabel();
+      renderSkeleton();
+      document.getElementById('profileName').textContent = username;
+      document.getElementById('profileHandle').textContent = `@${username}`;
+      loadAllData();
+    }
+
+    /* ---------------------------------------------------------------------
+     *  이벤트 바인딩
+     * --------------------------------------------------------------------- */
+    function bindEvents() {
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const tab = btn.dataset.tab;
+          state.activeTab = tab;
+
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            const active = b.dataset.tab === tab;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', String(active));
+          });
+
+          document.getElementById('recentControls').style.display = tab === 'recent' ? 'flex' : 'none';
+          document.getElementById('periodControls').style.display = tab === 'recent' ? 'none' : 'flex';
+
+          if (tab !== 'recent') {
+            await loadTopData(tab, state.period);
+          }
+          renderContent();
+        });
+      });
+
+      document.querySelectorAll('.period-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const period = btn.dataset.period;
+          state.period = period;
+
+          document.querySelectorAll('.period-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.period === period);
+          });
+
+          if (state.activeTab !== 'recent') {
+            await loadTopData(state.activeTab, period);
+          }
+          renderContent();
+        });
+      });
+
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderContent();
+      });
+
+      document.getElementById('lovedOnlyBtn').addEventListener('click', (e) => {
+        state.lovedOnly = !state.lovedOnly;
+        e.currentTarget.classList.toggle('is-active', state.lovedOnly);
+        renderContent();
+      });
+
+      document.getElementById('autoRefreshBtn').addEventListener('click', () => {
+        state.autoRefresh = !state.autoRefresh;
+        if (state.autoRefresh) state.countdown = state.refreshSec;
+        updateRefreshLabel();
+      });
+
+      document.getElementById('manualRefreshBtn').addEventListener('click', () => {
+        state.countdown = state.refreshSec;
+        updateRefreshLabel();
+        loadAllData();
+      });
+
+      document.getElementById('themeBtn').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        applyTheme(cur === 'dark' ? 'light' : 'dark');
+      });
+
+      document.getElementById('settingsModal').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeSettings();
+      });
+
+      document.getElementById('useDemoBtn').addEventListener('click', () => {
+        state.isDemo = true;
+        safeStorageRemove(STORAGE_KEY);
+        closeSettings();
+        loadAllData();
+      });
+
+      document.getElementById('settingsForm').addEventListener('submit', handleSaveSettings);
+      document.getElementById('saveSettingsBtn').addEventListener('click', handleSaveSettings);
+    }
+
+    // 초기화
+    const savedTheme = safeStorageGet(THEME_KEY);
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+      applyTheme(savedTheme);
+    }
+    resolveInitialUser();
+    bindEvents();
+    startTimer();
+    loadAllData();
+  </script>
+</body>
+</html>
